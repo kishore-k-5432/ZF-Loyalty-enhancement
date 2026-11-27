@@ -11,6 +11,13 @@ import { DEFAULT_PREFS, SEED_PROGRAMS, SEED_TARGET_ID, blankRecord, cloneRecord 
 import type { LoyaltyPrefs, ProgramRecord, ProgramType } from './screens/v3/v3ProgramModel';
 import { newId } from './screens/v3/v3Shared';
 
+/* ════════════════════════════════════════════════════════════════════════════
+   EDIT ME — the internal domain. On a host that is this domain or ends with
+   it, the V1 | V2 | V3 toggle shows without `?v`. Leave the placeholder (or
+   '') to turn this off; then only localhost and `?v` show it.
+   ════════════════════════════════════════════════════════════════════════════ */
+const INTERNAL_DOMAIN = '<your-idc-domain>';
+
 /**
  * Application root — the Loyalty Program POC. No routing library: the URL hash
  * is read directly.
@@ -36,10 +43,38 @@ import { newId } from './screens/v3/v3Shared';
  *                               V3 (reload → list)
  *   #/settings/loyalty-program  the settings rail's link (V1/V2) → the list;
  *                               other rail links are ignored
- * Only the hash is read — never the host or port.
+ *
+ * ── THE VERSION TOGGLE: ?v ──────────────────────────────────────────────────
+ * The toggle is for internal review; a shared link shows V2 with no toggle.
+ *   no ?v                       toggle hidden, V2
+ *   ?v                          toggle shown, V2
+ *   ?v=1 · ?v=2 · ?v=3          toggle shown, that version
+ *   ?v=anything else            toggle shown, V2
+ *   localhost / 127.0.0.1 / INTERNAL_DOMAIN → toggle shown, even without ?v
+ * A #v1 · #v2 · #v3 hash still picks its version (those links are shared), with
+ * or without the toggle. Navigation only changes the hash, so ?v stays put.
+ * Hidden, the toggle is not rendered at all — no gap beside the title. V3's
+ * audience dropdown is part of V3, so it stays.
  */
 const VERSIONS = ['v1', 'v2', 'v3'] as const;
 type Version = (typeof VERSIONS)[number];
+
+function isInternalHost(): boolean {
+  const host = window.location.hostname;
+  if (host === 'localhost' || host === '127.0.0.1') return true;
+  const domain = INTERNAL_DOMAIN.trim().toLowerCase();
+  //  An empty or still-placeholder domain matches nothing ('' would match all).
+  if (!domain || domain.startsWith('<')) return false;
+  return host === domain || host.endsWith(`.${domain.replace(/^\./, '')}`);
+}
+
+/*  ?v — whether the toggle shows, and the version it starts on.  */
+function readVersionParam(): { showToggle: boolean; version?: Version } {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has('v')) return { showToggle: isInternalHost() };
+  const v = `v${params.get('v') ?? ''}`;
+  return { showToggle: true, version: (VERSIONS as readonly string[]).includes(v) ? (v as Version) : undefined };
+}
 
 /*  What each version changes — shown when hovering its pill.  */
 const VERSION_NOTES: Record<Version, string> = {
@@ -132,7 +167,10 @@ function restoreScroll(mark: ScrollMark) {
 
 export function App() {
   const [initialRoute] = useState(readRoute);
-  const [version, setVersion] = useState<Version>(initialRoute.version ?? 'v2');
+  const [versionParam] = useState(readVersionParam);
+  const showToggle = versionParam.showToggle;
+  //  A #vN hash wins (shared editor links), then ?v=N, then V2.
+  const [version, setVersion] = useState<Version>(initialRoute.version ?? versionParam.version ?? 'v2');
   const [view, setView] = useState<View>(() => (initialRoute.version
     ? { kind: 'program', id: SEED_TARGET_ID, type: 'sale', session: nextSession() }
     : { kind: 'list' }));
@@ -231,7 +269,8 @@ export function App() {
   //  Points per sale switches through the hash (#v1 · #v2 · #v3 open it).
   //  Scheduled points keeps #programs/scheduled and switches in place.
   const scheduledOpen = view.kind === 'program' && view.type === 'scheduled';
-  const segmented = (
+  //  Hidden for shared links: not rendered at all (see ?v above).
+  const segmented = !showToggle ? undefined : (
     <Segmented
       size="sm"
       label="Loyalty flow version"
