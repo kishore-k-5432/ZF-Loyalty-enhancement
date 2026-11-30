@@ -34,11 +34,12 @@ const INTERNAL_DOMAIN = '<your-idc-domain>';
  *
  * ── HASH ROUTES ─────────────────────────────────────────────────────────────
  *   (bare) / #programs          the list
- *   #v1 · #v2 · #v3             on a fresh load: the LIST, with that version
- *                               selected (until 2026-11-30 it opened the
- *                               seeded program's editor, which hid Scheduled
- *                               points from shared links). Within a session,
- *                               the switch still uses these to change version.
+ *   #v1 · #v2 · #v3             on a fresh load: like any load (below), with
+ *                               that version selected. Within a session, the
+ *                               switch still uses these to change version.
+ *   ANY fresh load              New Loyalty Program, prefilled with the
+ *                               sample values (since 2026-11-30 — the edit
+ *                               form it used to land on hid Scheduled points)
  *   #programs/scheduled         a scheduled program is open, in either V2 or
  *                               V3 (reload → list)
  *   #/settings/loyalty-program  the settings rail's link (V1/V2) → the list;
@@ -90,8 +91,19 @@ const AUDIENCE_LABEL: Record<Audience, string> = { existing: 'Existing Customers
 
 type View =
   | { kind: 'list' }
-  /** `id` null = a new program. `session` remounts the editor on every open. */
-  | { kind: 'program'; id: string | null; type: ProgramType; session: number };
+  /** `id` null = a new program. `session` remounts the editor on every open.
+   *  `prefill`: a new program that starts from the sample values. */
+  | { kind: 'program'; id: string | null; type: ProgramType; session: number; prefill?: boolean };
+
+/*  The landing form: New Loyalty Program, prefilled — Everyday Rewards for
+    Points per sale and Quarterly purchase rewards' schedule for Scheduled
+    points, so either type shows a complete program. Saving adds a NEW one.  */
+function prefilledRecord(type: ProgramType): ProgramRecord {
+  const sale = SEED_PROGRAMS.find((p) => p.id === SEED_TARGET_ID) ?? SEED_PROGRAMS[0];
+  const scheduled = SEED_PROGRAMS.find((p) => p.type === 'scheduled' && p.id === 'p-quarterly')
+    ?? SEED_PROGRAMS.find((p) => p.type === 'scheduled') ?? sale;
+  return { ...cloneRecord(sale), id: '', type, scheduled: cloneRecord(scheduled).scheduled };
+}
 
 type Route = { version?: Version; list?: boolean; scheduled?: boolean; ignore?: boolean };
 
@@ -171,10 +183,11 @@ export function App() {
   const showToggle = versionParam.showToggle;
   //  A #vN hash wins (shared editor links), then ?v=N, then V2.
   const [version, setVersion] = useState<Version>(initialRoute.version ?? versionParam.version ?? 'v2');
-  //  Every fresh load opens the LIST (2026-11-30): a #vN link used to open
-  //  the seeded program's editor, which hid Scheduled points from anyone
-  //  arriving by a shared link. The version it names is still selected.
-  const [view, setView] = useState<View>({ kind: 'list' });
+  //  Every fresh load opens NEW Loyalty Program, prefilled (2026-11-30): the
+  //  old landing was the seeded program's EDIT form, where the type is fixed,
+  //  so a shared link never showed Scheduled points. Create mode offers both
+  //  types. A #vN link still selects its version.
+  const [view, setView] = useState<View>(() => ({ kind: 'program', id: null, type: 'sale', session: nextSession(), prefill: true }));
   const [programs, setPrograms] = useState<ProgramRecord[]>(SEED_PROGRAMS);
   const [tab, setTab] = useState<V3Tab>('programs');
   //  The Preferences tab, kept here so it survives opening a program.
@@ -355,7 +368,7 @@ export function App() {
 
   //  V2 and V3 share the saved programs; switching remounts the editor.
   const editorProps = {
-    initial: record ? cloneRecord(record) : blankRecord(view.type),
+    initial: record ? cloneRecord(record) : view.prefill ? prefilledRecord(view.type) : blankRecord(view.type),
     isNew,
     versionSwitch,
     onTypeChange: (type: ProgramType) => setView((v) => (v.kind === 'program' ? { ...v, type } : v)),
