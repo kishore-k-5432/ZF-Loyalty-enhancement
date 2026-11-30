@@ -245,7 +245,8 @@ export const SEED_PROGRAMS: ProgramRecord[] = [
     scheduled: {
       ...blankScheduled(), ...PROGRAM_DATES,
       awardDate: '2026-10-25', repeats: true, intervalCount: '1', intervalUnit: 'years', awardDay: '25', awardMonth: 9,
-      pointsExpiration: true, expirationMode: 'date', expiryDate: '2026-11-10',
+      //  Was a fixed date (10 Nov); per earning since the date was hidden.
+      pointsExpiration: true, expirationMode: 'earning', expiryCount: '15', expiryUnit: 'days',
     },
   },
   {

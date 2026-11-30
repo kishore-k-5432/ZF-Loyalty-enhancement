@@ -1,13 +1,18 @@
 import {
-  Banner, Checkbox, DatePicker, Divider, Field, Inline, InputField, RadioGroup, Select, Stack, Text, Tooltip,
+  Checkbox, DatePicker, Divider, Field, Icon, Inline, InputField, Select, Stack, Text, Tooltip,
 } from '@canon';
-import { V3OptionCard, toDays, v3Fmt as fmt } from './v3Shared';
+import { V3OptionCard, toDays } from './v3Shared';
 import type { UsageFields } from './v3ProgramModel';
 
 /*  VERSION 3 — the Points Usage Configuration card, shared by both program
     types: Availability (the pending period), Redemption, Expiry.
     `variant="scheduled"` drops the Redemption Window; Availability,
-    minimum points and Expiry stay.  */
+    minimum points and Expiry stay.
+
+    Expiry is per earning only (2026-11-30): the fixed Expiration Date is
+    hidden for now and may return, so there is no method choice — ticking
+    Points Expiration asks for the period straight away. The model keeps
+    `expirationMode` / `expiryDate`; V2 treats every expiry as per earning.  */
 
 export interface V3UsageCardProps {
   form: UsageFields;
@@ -16,12 +21,11 @@ export interface V3UsageCardProps {
   variant: 'sale' | 'scheduled';
 }
 
-/*  V3 adds weeks to the expiry unit.  */
+/*  V3 adds weeks to the expiry unit. No years (2026-11-30).  */
 const unitOptions = [
   { value: 'days', label: 'days' },
   { value: 'weeks', label: 'weeks' },
   { value: 'months', label: 'months' },
-  { value: 'years', label: 'years' },
 ];
 
 const pendingUnitOptions = [
@@ -38,19 +42,16 @@ const WINDOW_LOCKED_TIP = 'You can\'t enable Redemption Window while Points Expi
 const PENDING_INFO = 'Example: a customer earns 100 points on 1 Oct. With a 15-day pending period, they can redeem them from 16 Oct.';
 const MIN_POINTS_INFO = 'Example: with a minimum of 100, a customer with 80 points can\'t redeem yet. Once they reach 100, they can.';
 const WINDOW_INFO = 'Example: with a window of 1–31 Dec, a customer\'s 500 points can be redeemed only in December. Points left after 31 Dec are held, not expired.';
-const EXPIRY_INFO = 'Example: with expiry on 31 Dec, a customer\'s unused 500 points are removed on 1 Jan and can\'t move to another program.';
+const EXPIRY_INFO = 'Example: with points expiring 3 months after they are earned, points earned on 1 Oct are removed on 1 Jan if not redeemed, and can\'t move to another program.';
+/*  The ⓘ by "Per-earning expiry" — the description it replaced.  */
+const EXPIRE_AFTER_TIP = 'Each batch of points expires on its own, this long after it is earned. Older points are used first (FIFO).';
+const EXPIRE_AFTER_TIP_PENDING = 'Each batch of points expires on its own, this long after it becomes available. Older points are used first (FIFO).';
 
 export function V3UsageCard({ form: f, onChange: set, variant }: V3UsageCardProps) {
-  /*  The one conflict left: a fixed expiry that falls BEFORE redemption opens
-      means no point can ever be redeemed. Warned on the later field — the
-      start date — and only when both are in force and both dates are set.  */
-  const expiresBeforeStart = f.redemptionStartOn && f.pointsExpiration && f.expirationMode === 'date'
-    && Boolean(f.redemptionStart) && Boolean(f.expiryDate) && f.expiryDate < f.redemptionStart;
-
   /*  V3: a pending period as long as the per-earning expiry means points
       expire before they can be used. Compared in days (weeks 7, months 30).  */
   const pendingTooLong = f.pendingOn
-    && f.pointsExpiration && f.expirationMode === 'earning'
+    && f.pointsExpiration
     && Number(f.expiryCount) > 0 && Number(f.pendingCount) > 0
     && toDays(f.pendingCount, f.pendingUnit) >= toDays(f.expiryCount, f.expiryUnit);
 
@@ -173,13 +174,6 @@ export function V3UsageCard({ form: f, onChange: set, variant }: V3UsageCardProp
                         )}
                       </Field>
                     </Stack>
-                    {expiresBeforeStart ? (
-                      <Stack gap={0} className="w-field-lg shrink-0">
-                        <Banner tone="warning">
-                          {`Points expire on ${fmt(f.expiryDate)}, before redemption opens on ${fmt(f.redemptionStart)} — customers won't be able to redeem them.`}
-                        </Banner>
-                      </Stack>
-                    ) : null}
                   </Stack>
                 ) : null}
               </Stack>
@@ -199,64 +193,44 @@ export function V3UsageCard({ form: f, onChange: set, variant }: V3UsageCardProp
                     info={EXPIRY_INFO}
                     disabled={f.redemptionStartOn}
                     selection={f.pointsExpiration ? 'checked' : 'unchecked'}
-                    onSelectionChange={(next) => set({ pointsExpiration: next === 'checked' })}
+                    onSelectionChange={(next) => set({ pointsExpiration: next === 'checked', expirationMode: 'earning' })}
                   />
                 </Tooltip>
 
+                {/*  Per earning only, asked for straight away (as in V3): the
+                     description is in the ⓘ, "Expire after" is the field's
+                     prefix.  */}
                 {f.pointsExpiration ? (
-                  <Stack gap={0} className="ps-10 max-w-settings-option-panel">
-                    <RadioGroup
-                      label="Expiration method"
-                      required
-                      variant="tile"
-                      layout="stacked"
-                      value={f.expirationMode}
-                      onChange={(v) => set({ expirationMode: v })}
-                      options={[
-                        {
-                          value: 'date',
-                          label: 'Expiration Date',
-                          description: 'A fixed cutoff that applies to all points regardless of when they were earned.',
-                          detail: f.expirationMode === 'date' ? (
-                            <Field label="Expiration date" required>
-                              {({ id, required, describedBy }) => (
-                                <DatePicker id={id} required={required} ariaDescribedBy={describedBy} value={f.expiryDate} onChange={(v) => set({ expiryDate: v })} />
-                              )}
-                            </Field>
-                          ) : undefined,
-                        },
-                        {
-                          value: 'earning',
-                          label: 'Per-earning expiry',
-                          description: f.pendingOn
-                            ? 'Each batch of earned points expires individually. Older points consumed first (FIFO). Expiry is counted from the date points become available.'
-                            : 'Each batch of earned points expires individually. Older points consumed first (FIFO).',
-                          detail: f.expirationMode === 'earning' ? (
-                            <Stack gap={2}>
-                              <Text as="span" size="body" weight="medium">Expire after</Text>
-                              <Inline gap={0} className="flex-nowrap">
-                                <Stack gap={0} className="w-field-num">
-                                  <InputField
-                                    aria-label="Expire after"
-                                    format="numeric"
-                                    value={f.expiryCount}
-                                    onChange={(e) => set({ expiryCount: e.target.value })}
-                                    className="rounded-e-none"
-                                  />
-                                </Stack>
-                                <Select
-                                  className="w-field-unit rounded-s-none border-s-0"
-                                  value={f.expiryUnit}
-                                  onChange={(v) => set({ expiryUnit: v })}
-                                  options={unitOptions}
-                                  ariaLabel="Expiry unit"
-                                />
-                              </Inline>
-                            </Stack>
-                          ) : undefined,
-                        },
-                      ]}
-                    />
+                  <Stack gap={2} className="ps-10">
+                    <Inline gap={2} align="center" className="flex-nowrap">
+                      <Text as="span" size="body" weight="medium">Per-earning expiry</Text>
+                      <Tooltip content={f.pendingOn ? EXPIRE_AFTER_TIP_PENDING : EXPIRE_AFTER_TIP} className="inline-flex cursor-help">
+                        <Icon name="info" size="md" tone="subtle" />
+                      </Tooltip>
+                    </Inline>
+                    <Inline gap={0} className="flex-nowrap">
+                      <Stack gap={0} className="w-field-xs">
+                        <InputField
+                          aria-label="Points expire after"
+                          format="numeric"
+                          prefix="Expire after"
+                          affix="filled"
+                          error={pendingTooLong}
+                          value={f.expiryCount}
+                          onChange={(e) => set({ expiryCount: e.target.value })}
+                          className="rounded-e-none"
+                        />
+                      </Stack>
+                      <Stack gap={0} className="w-field-unit shrink-0">
+                        <Select
+                          className="w-full rounded-s-none border-s-0"
+                          value={f.expiryUnit}
+                          onChange={(v) => set({ expiryUnit: v })}
+                          options={unitOptions}
+                          ariaLabel="Expiry unit"
+                        />
+                      </Stack>
+                    </Inline>
                   </Stack>
                 ) : null}
               </Stack>

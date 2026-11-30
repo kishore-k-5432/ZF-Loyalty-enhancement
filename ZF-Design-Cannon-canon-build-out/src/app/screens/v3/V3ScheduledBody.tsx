@@ -88,9 +88,8 @@ export function V3ScheduledBody({ general, form: f, onChange: set, tried, previe
       icon: 'alert-circle' as const,
       label: 'Points expire',
       on: f.pointsExpiration,
-      value: !f.pointsExpiration ? 'Never'
-        : f.expirationMode === 'earning' ? `${period(f.expiryCount, f.expiryUnit)} after they are awarded`
-          : f.expirationMode === 'date' ? `All on ${fmt(f.expiryDate)}` : '—',
+      //  Per earning only — the fixed date is hidden (2026-11-30).
+      value: !f.pointsExpiration ? 'Never' : `${period(f.expiryCount, f.expiryUnit)} after they are awarded`,
     },
   ];
 

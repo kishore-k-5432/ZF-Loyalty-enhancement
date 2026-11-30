@@ -65,9 +65,8 @@ export function V3SaleBody({ general, form: f, onChange: set, editable, previewO
       icon: 'alert-circle' as const,
       label: 'Points expire',
       on: f.pointsExpiration,
-      value: !f.pointsExpiration ? 'Never'
-        : f.expirationMode === 'earning' ? `${period(f.expiryCount, f.expiryUnit)} after earning`
-          : `All on ${fmt(f.expiryDate)}`,
+      //  Per earning only — the fixed date is hidden (2026-11-30).
+      value: !f.pointsExpiration ? 'Never' : `${period(f.expiryCount, f.expiryUnit)} after earning`,
     },
   ];
 
@@ -85,11 +84,7 @@ export function V3SaleBody({ general, form: f, onChange: set, editable, previewO
   const cutoff = minusPeriod(checkoutDate, f.expiryCount, f.expiryUnit);
   const expiryCheck: Check = !f.pointsExpiration
     ? { state: 'pass', title: 'Points never expire', detail: 'The whole balance stays valid.' }
-    : f.expirationMode === 'earning'
-      ? { state: 'info', title: 'Oldest points are used first', detail: cutoff ? `Points earned before ${fmt(cutoff)} have already expired.` : 'Each batch expires on its own schedule.' }
-      : !f.expiryDate || checkoutDate <= f.expiryDate
-        ? { state: 'pass', title: 'Points are still valid', detail: `All points expire on ${fmt(f.expiryDate)}.` }
-        : { state: 'fail', title: 'Points have expired', detail: `All points expired on ${fmt(f.expiryDate)}.` };
+    : { state: 'info', title: 'Oldest points are used first', detail: cutoff ? `Points earned before ${fmt(cutoff)} have already expired.` : 'Each batch expires on its own schedule.' };
 
   //  V3: the pending batch — informational, never a blocker.
   const pendingCheck: Check | null = !f.pendingOn || pendingPts === 0 ? null
