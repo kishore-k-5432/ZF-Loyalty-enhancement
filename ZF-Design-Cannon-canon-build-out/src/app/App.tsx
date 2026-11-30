@@ -34,11 +34,11 @@ const INTERNAL_DOMAIN = '<your-idc-domain>';
  *
  * ── HASH ROUTES ─────────────────────────────────────────────────────────────
  *   (bare) / #programs          the list
- *   #v1 · #v2 · #v3             the seeded Points per sale program, in that
- *                               version. These links are shared with DRIs, so
- *                               they must keep opening the editor directly.
- *                               (#v3 pointed at V2 from 2026-11-17 to -20; it
- *                               now opens the new V3.)
+ *   #v1 · #v2 · #v3             on a fresh load: the LIST, with that version
+ *                               selected (until 2026-11-30 it opened the
+ *                               seeded program's editor, which hid Scheduled
+ *                               points from shared links). Within a session,
+ *                               the switch still uses these to change version.
  *   #programs/scheduled         a scheduled program is open, in either V2 or
  *                               V3 (reload → list)
  *   #/settings/loyalty-program  the settings rail's link (V1/V2) → the list;
@@ -171,9 +171,10 @@ export function App() {
   const showToggle = versionParam.showToggle;
   //  A #vN hash wins (shared editor links), then ?v=N, then V2.
   const [version, setVersion] = useState<Version>(initialRoute.version ?? versionParam.version ?? 'v2');
-  const [view, setView] = useState<View>(() => (initialRoute.version
-    ? { kind: 'program', id: SEED_TARGET_ID, type: 'sale', session: nextSession() }
-    : { kind: 'list' }));
+  //  Every fresh load opens the LIST (2026-11-30): a #vN link used to open
+  //  the seeded program's editor, which hid Scheduled points from anyone
+  //  arriving by a shared link. The version it names is still selected.
+  const [view, setView] = useState<View>({ kind: 'list' });
   const [programs, setPrograms] = useState<ProgramRecord[]>(SEED_PROGRAMS);
   const [tab, setTab] = useState<V3Tab>('programs');
   //  The Preferences tab, kept here so it survives opening a program.
